@@ -10,7 +10,7 @@ These are `v<major>-<minor>-<revision>` and `v<major>-<minor>-<revision>-signed`
 
 The intention of `v<major>-<minor>-<revision>` is that they are used by manufacture's to provide reasonable default templates for secure boot. However it is up to manufacture's which defaults they use.
 
-For more information on the firmware details about how to consume these files see [Firmware Build Process](Firmware-Build-Process.md)
+For more information on the firmware details about how to consume these files see [Firmware Build Process](Firmware-Build-Process)
 
 #### How to select which release to use
 
