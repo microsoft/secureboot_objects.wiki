@@ -1,6 +1,6 @@
 # Manufacturing and Operating System Instructions
 
-## Understanding which releases to use
+## Understanding the releases
 
 Today there are two [releases](https://github.com/microsoft/secureboot_objects/releases) as defined in [Secure Boot Objects](https://github.com/microsoft/secureboot_objects/releases).
 
@@ -12,7 +12,51 @@ The intention of `v<major>-<minor>-<revision>` is that they are used by manufact
 
 For more information on the firmware details about how to consume these files see [Firmware Build Process](Firmware-Build-Process.md)
 
+#### How to select which release to use
+
+There are 4 platform specific architectures to choose from:
+
+- edk2-aarch64-secureboot-binaries
+- edk2-arm-secureboot-binaries
+- edk2-ia32-secureboot-binaries
+- edk2-x64-secureboot-binaries
+
+> These files today are hash only and are considered the most compatible. These do not revoke the 2011 Windows PCA.
+
+The files included in the architecture specific release are as follows:
+
+```txt
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----          1/1/2025   12:00 PM           7636 Default3PDb.bin
+-a----          1/1/2025   12:00 PM           2005 Default3PDb.json
+-a----          1/1/2025   12:00 PM           3041 DefaultDb.bin
+-a----          1/1/2025   12:00 PM            917 DefaultDb.json
+-a----          1/1/2025   12:00 PM           1276 DefaultDbx.bin
+-a----          1/1/2025   12:00 PM           5093 DefaultDbx.json
+-a----          1/1/2025   12:00 PM           3066 DefaultKek.bin
+-a----          1/1/2025   12:00 PM            908 DefaultKek.json
+-a----          1/1/2025   12:00 PM           1575 DefaultPk.bin
+-a----          1/1/2025   12:00 PM            509 DefaultPk.json
+-a----          1/1/2025   12:00 PM           6749 README.md
+-a----          1/1/2025   12:00 PM              6 version
+```
+
+The JSON files are simply the receipt of the bin files and can be used to validate the binary.
+The binary files are the EDK2 structured EFI signature lists.
+
+See the template file in the repo for more information.
+
+There is a imaging binary that is provided for firmware that supports an 'empty signature'.
+See the readme included in the archived release for more information.
+
+- edk2-Imaging-secureboot-binaries
+
+
+#### Operating system usage
+
 Operating systems can choose to apply these if the system has secure boot disabled. Some platform implementations may prevent this or have additional requirements like the PK needs to be self signed. These should be performed by an Advanced User.
+
 
 ### `v<major>-<minor>-<revision>`-signed
 
