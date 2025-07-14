@@ -151,9 +151,9 @@ PS C:\> SplitDbxContent.ps1 .\DBXUpdate.bin
 Successfully created output file .\signature.p7
 Successfully created output file .\content.bin
 
-PS C:\> Set-SecureBootUefi -Name dbx -ContentFilePath .\content.bin -SignedFilePath .\signature.p7 -Time 2010-03-06T19:17:21Z -AppendWrite
+PS C:\> Set-SecureBootUEFI -Name dbx -ContentFilePath .\content.bin -SignedFilePath .\signature.p7 -Time 2010-03-06T19:17:21Z -AppendWrite
 ```
-> 📝 `Set-SecureBootUefi`is BitLocker aware and will perform the appropriate BitLocker resealing to avoid a machine going into BitLocker recovery. For manual servicing this is the preferred method.
+> 📝 `Set-SecureBootUEFI`is BitLocker aware and will perform the appropriate BitLocker resealing to avoid a machine going into BitLocker recovery. For manual servicing this is the preferred method.
 
 > ⚠️ This is writing to your machines flash space, if it overfills its possible the machine is unrecoverable. OEMs should test to understand how much flash space they have reserved and ensure that a machine can recover such a situation.
 
@@ -209,7 +209,7 @@ PS C:\> SplitDbxContent.ps1 .\DefaultDb.authvar.bin
 Successfully created output file .\signature.p7
 Successfully created output file .\content.bin
 
-PS C:\> Set-SecureBootUefi -Name dbx -ContentFilePath .\content.bin -SignedFilePath .\signature.p7 -Time 2010-03-06T19:17:21Z -AppendWrite
+PS C:\> Set-SecureBootUEFI -Name dbx -ContentFilePath .\content.bin -SignedFilePath .\signature.p7 -Time 2010-03-06T19:17:21Z -AppendWrite
 ```
 
 #### Method 3: Using Python Authentication Variable Tool and signing with on external machine
@@ -244,7 +244,7 @@ Congrats you now have a signature called .\DBX.signable.bin.p7
 Now back on machine you're servicing:
 
 ```powershell
-PS C:\> Set-SecureBootUefi -Name dbx -ContentFilePath DefaultDb.bin -SignedFilePath .\DBX.signable.bin.p7 -Time 2010-03-06T19:17:21Z -AppendWrite
+PS C:\> Set-SecureBootUEFI -Name dbx -ContentFilePath DefaultDb.bin -SignedFilePath .\DBX.signable.bin.p7 -Time 2010-03-06T19:17:21Z -AppendWrite
 ```
 
 Alternatively, this powershell command is actually doing a little bit of magic. Where it's rebuilding the authenticated variable. If you're going through a C API like SetFirmwareVariableExW in Windows or in firmware you can use the below command to build the authenticated variable:
@@ -252,6 +252,9 @@ Alternatively, this powershell command is actually doing a little bit of magic. 
 ```powershell
  PS C:\> python .\auth_var_tool.py sign --receipt-file .\DBX.receipt.json --signature-file .\DBX.signable.bin.p7 
 ```
+
+> ⚠️ The C API is not Bit Locker aware and will cause Bit Locker recovery to trigger
+
 #### Signing an EFI Binary
 
 If you have your own DB (signature database) certificate, you can sign an EFI binary using `signtool`:
