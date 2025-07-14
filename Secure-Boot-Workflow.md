@@ -129,7 +129,6 @@ For systems such as laptops that only need to boot Windows, the **MicrosoftOnly*
 
 #### Windows Installation Script
 
-
 ```powershell
 # Download and run the installation script
 PS C:\> .\scripts\windows\InstallSecureBootKeys.ps1 Templates\MicrosoftOnly\Firmware
@@ -143,9 +142,10 @@ You can verify these with tools like powershell tools [Uefiv2](https://www.power
 
 The initial time only matters for `SET` payloads. For `APPEND` the time is ignored.
 
-#### Manually Updating Secure Boot (Windows)
+#### Manually Updating Secure Boot (DBX) (Windows)
 
 You can manually update the contents for your system using the official payloads like so:
+
 ```powershell
 PS C:\> SplitDbxContent.ps1 .\DBXUpdate.bin
 Successfully created output file .\signature.p7
@@ -153,10 +153,9 @@ Successfully created output file .\content.bin
 
 PS C:\> Set-SecureBootUefi -Name dbx -ContentFilePath .\content.bin -SignedFilePath .\signature.p7 -Time 2010-03-06T19:17:21Z -AppendWrite
 ```
+> 📝 `Set-SecureBootUefi`is BitLocker aware and will perform the appropriate BitLocker resealing to avoid a machine going into BitLocker recovery. For manual servicing this is the preferred method.
 
-> ⚠️ This action will alter your next boot's PCR[7] Measurement resulting in a machine being bitlockered.
-
-> ⚠️ This is writing to your machines flash space, if it overfills its possible the machine is bricked. OEMs should test to understand how much flash space they have reserved and ensure that a machine can recover such a situation.
+> ⚠️ This is writing to your machines flash space, if it overfills its possible the machine is unrecoverable. OEMs should test to understand how much flash space they have reserved and ensure that a machine can recover such a situation.
 
 ## Custom Key Management
 
