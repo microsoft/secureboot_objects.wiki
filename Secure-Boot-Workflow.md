@@ -22,7 +22,7 @@ Risks are as follows:
 
 This guide provides step-by-step instructions for managing Secure Boot keys, entering Setup mode, and performing end-to-end Secure Boot configuration based on real-world implementations and [community discussions](https://github.com/microsoft/secureboot_objects/issues/233).
 
-> Note: I'm not familiar with the Linux commands but everything discussed also applies to Linux.
+> 📝 I'm not familiar with the Linux commands but everything discussed also applies to Linux.
 
 > It's recommended letting the OS service this. Windows does this natively however you may need to install [FWUPD](https://lvfs.readthedocs.io/en/latest/intro.html) if you are on Linux.
 
@@ -124,8 +124,9 @@ d----           7/11/2025  1:20 PM                MicrosoftOnly
 -a---           7/11/2025  1:20 PM              6 version
 ```
 For systems such as laptops that only need to boot Windows, the **MicrosoftOnly** configuration may be sufficient.  
-> **Note:** This configuration uses the 2023 Windows Production CA and will not allow booting from media signed with the 2011 Windows CA. You must use 2023 or newer Windows boot media.  
-> The **LegacyFirmwareDefaults** option trusts both 2011 and 2023 CAs but is considered less secure.
+> 📝 This configuration uses the 2023 Windows Production CA and will not allow booting from media signed with the 2011 Windows CA. You must use 2023 or newer Windows boot media.  
+
+> 📝The **LegacyFirmwareDefaults** option trusts both 2011 and 2023 CAs but is considered less secure.
 
 #### Windows Installation Script
 
@@ -176,7 +177,7 @@ When using your own certificates, you gain the ability to sign custom boot media
 
 ### Servicing Secure Boot
 
-Note: That all of these instructions can be used for each layer in the SecureBoot Hierarchy. Just note that PK updates must be self signed, KEK updates must be PK signed, and DB / DBX must be KEK signed.
+📝 That all of these instructions can be used for each layer in the SecureBoot Hierarchy. Just note that PK updates must be self signed, KEK updates must be PK signed, and DB / DBX must be KEK signed.
 
 #### Method 1: Using PowerShell
 
