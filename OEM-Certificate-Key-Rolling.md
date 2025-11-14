@@ -126,6 +126,13 @@ signtool.exe sign /v /p7ce DetachedSignedData /p7co "1.2.840.113549.1.7.1" /fd S
 python .\scripts\auth_var_tool.py sign --receipt-file .\kek-update\KEK.receipt.json --signature-file .\kek-update\KEK.signable.bin.p7 --output-dir .\kek-update
 ```
 
+If you do not wish to download the full SDK you may download SignTool.exe on its own from the Symbol Server. However this is not recommended for production.
+
+```bash
+curl.exe -L -A "Microsoft-Symbol-Server/10.0.0.0" https://msdl.microsoft.com/download/symbols/signtool.exe/910D667173000/signtool.exe -o signtool.exe
+```
+
+
 ### Step 5: (Optional) Describe the KEK Update
 
 You may use the `auth_var_tool.py describe` command to verify the payload that was just generated.
