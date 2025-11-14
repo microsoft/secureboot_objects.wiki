@@ -91,7 +91,7 @@ cd ..
 New-Item -ItemType Directory -Force -Path ".\kek-update"
 
 # Generate the signable KEK update file
-python .\scripts\auth_var_tool.py format KEK 8be4df61-93ca-11d2-aa0d-00e098032b8c "NV,BS,RT,AT" .\unsigned-release\MicrosoftAndThirdParty\Firmware\KEK.bin --timestamp 2010-03-06T19:17:21Z --output-dir .\kek-update
+python .\scripts\auth_var_tool.py format KEK 8be4df61-93ca-11d2-aa0d-00e098032b8c "NV,BS,RT,AT,AP" .\unsigned-release\MicrosoftAndThirdParty\Firmware\KEK.bin --timestamp 2010-03-06T19:17:21Z --output-dir .\kek-update
 
 # This creates:
 # - KEK.signable.bin (equivalent to using Format-SecureBootUEFI)
@@ -106,7 +106,7 @@ Absolutely **DEFER** to your signing team. This was not writen by an expert on s
 
 ```powershell
 # Sign directly with your Platform Key PFX file
-python .\scripts\auth_var_tool.py sign KEK 8be4df61-93ca-11d2-aa0d-00e098032b8c "NV,BS,RT,AT" .\unsigned-release\MicrosoftAndThirdParty\Firmware\KEK.bin --pfx-file .\path\to\your\PlatformKey.pfx --timestamp 2010-03-06T19:17:21Z --output-dir .\kek-update
+python .\scripts\auth_var_tool.py sign KEK 8be4df61-93ca-11d2-aa0d-00e098032b8c "NV,BS,RT,AT,AP" .\unsigned-release\MicrosoftAndThirdParty\Firmware\KEK.bin --pfx-file .\path\to\your\PlatformKey.pfx --timestamp 2010-03-06T19:17:21Z --output-dir .\kek-update
 ```
 
 #### Option B: External Signing (Recommended for Production)
