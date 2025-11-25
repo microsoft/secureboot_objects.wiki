@@ -343,7 +343,7 @@ New-Item -ItemType Directory -Force -Path "PostSignedObjects\KEK\YourOEMName"
 # Copy your KEK update file(s) to the repository
 # Replace the paths with your actual file locations
 # Name format: KEKUpdate_YourOEMName_PK<first8charsOfThumbprint>.bin
-# Example: KEKUpdate_Dell_PK38A346B8.bin (using first 8 chars of thumbprint)
+# Example: KEKUpdate_Microsoft_PK38A346B8.bin (using first 8 chars of thumbprint)
 # If you haven't extracted the thumbprint yet, use a temporary name and rename later
 Copy-Item "C:\path\to\your\kek-update\KEK.authvar.bin" -Destination "PostSignedObjects\KEK\YourOEMName\KEKUpdate_YourOEMName_PK<thumbprint>.bin"
 
