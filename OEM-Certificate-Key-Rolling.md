@@ -239,35 +239,266 @@ sudo hexdump -C /sys/firmware/efi/efivars/KEK-8be4df61-93ca-11d2-aa0d-00e098032b
 
 OEMs can contribute their Platform Key (PK) signed Key Exchange Keys (KEK) to this repository to ensure proper Secure Boot compatibility across different platforms and operating systems.
 
+This section provides **complete step-by-step instructions** including all git commands needed, assuming no prior GitHub or git experience.
+
 ### OEM Contribution Prerequisites
 
-Before submitting a pull request, ensure you have:
+Before submitting, ensure you have:
 
 1. **Valid PK signed KEK payload (KEK Update)**: See [Create a PK signed KEK payload](#kek-update-process-using-secureboot-objects-repository)
-
 2. **Test Results**: Validation that your certificates work correctly with Windows and/or Linux boot processes
+3. **GitHub Account**: You'll need a free GitHub account - create one at [github.com/signup](https://github.com/signup)
+4. **Git Installed**: Download and install git from [git-scm.com](https://git-scm.com/downloads)
 
-### Submission Process
+### Complete Submission Process with Git Commands
 
 #### Step 1: Validation Requirements
 
-Before submitting verify that your payload was successful on Windows and/or Linux.
+Before submitting, verify that your KEK update payload was successfully applied and tested on Windows and/or Linux. See [Step 8: Verification and Testing](#step-8-verification-and-testing) above.
 
-#### Step 2: Submit Pull Request
+#### Step 2: Fork the Repository on GitHub
 
-1. **Fork the Repository**: Create a fork of the `microsoft/secureboot_objects` repository
-2. **Create Feature Branch**: Use the naming convention `PostSignedObjects/KEK/<your-oem-name>`
-3. **Add Certificate Files**: Place your files in the appropriate directory structure using the name `KEKUpdate_<filename without spaces>.bin
-4. Update the [kek_update_map.json](https://github.com/microsoft/secureboot_objects/blob/main/PostSignedObjects/KEK/kek_update_map.json) (You may use [get_auth_var_signing_certificate.py](https://github.com/microsoft/secureboot_objects/blob/main/scripts/examples/get_auth_var_signing_certificate.py) to get the relevant information)
-5. **Submit Pull Request**: Create a PR with the following title
+A "fork" creates your own copy of the repository where you can make changes.
 
-```md
-[Secure Boot KEK Update] <OEM Name> PK-Signed KEK Update
+1. **Open your web browser** and go to: [https://github.com/microsoft/secureboot_objects](https://github.com/microsoft/secureboot_objects)
+2. **Sign in** to your GitHub account (top right corner)
+3. **Click the "Fork" button** (top right of the page, near the "Star" button)
+4. **Wait a few seconds** - GitHub will create your fork at `https://github.com/YOUR-USERNAME/secureboot_objects`
+
+> **Note**: Replace `YOUR-USERNAME` with your actual GitHub username in all commands below.
+
+#### Step 3: Clone Your Fork to Your Computer
+
+Open PowerShell (or your preferred terminal) and run these commands:
+
+```powershell
+# Navigate to where you want to store the repository
+# For example, create a folder in your home directory:
+cd ~
+New-Item -ItemType Directory -Force -Path "github-repos"
+cd github-repos
+
+# Clone YOUR fork (replace YOUR-USERNAME with your GitHub username)
+git clone https://github.com/YOUR-USERNAME/secureboot_objects.git
+
+# Navigate into the cloned repository
+cd secureboot_objects
+
+# Add the original Microsoft repository as "upstream" (for getting updates)
+git remote add upstream https://github.com/microsoft/secureboot_objects.git
+
+# Verify your remotes are set up correctly
+git remote -v
+# You should see:
+# origin    https://github.com/YOUR-USERNAME/secureboot_objects.git (fetch)
+# origin    https://github.com/YOUR-USERNAME/secureboot_objects.git (push)
+# upstream  https://github.com/microsoft/secureboot_objects.git (fetch)
+# upstream  https://github.com/microsoft/secureboot_objects.git (push)
 ```
 
-### Pull Request Template
+#### Step 4: Configure Git (First Time Only)
 
-Use the following template for your pull request description:
+If this is your first time using git, configure your identity:
+
+```powershell
+# Set your name (will appear in commit history)
+git config --global user.name "Your Full Name"
+
+# Set your email (use the email associated with your GitHub account)
+git config --global user.email "your.email@yourcompany.com"
+
+# Verify your configuration
+git config --global --list
+```
+
+#### Step 5: Create a Feature Branch
+
+**Important**: Never work directly on the `main` branch. Always create a new branch for your changes.
+
+```powershell
+# Make sure you're on the main branch and it's up to date
+git checkout main
+git pull upstream main
+
+# Create and switch to a new branch (replace <oem> with your company name, no spaces)
+# Example: kek-update/contoso or kek-update/acmecorp
+git checkout -b kek-update/<oem>
+
+# Verify you're on the new branch
+git branch
+# The current branch will have an asterisk (*) next to it
+```
+
+#### Step 6: Add Your KEK Update Files
+
+Now you'll add your PK-signed KEK update file to the repository.
+
+**Important**: You'll need the certificate thumbprint from Step 7 to name your file correctly. If you haven't extracted it yet, skip to Step 7 first, then come back here.
+
+```powershell
+# Create a directory for your OEM (replace YourOEMName with your company name)
+# Use the exact company name as it should appear in the repository
+New-Item -ItemType Directory -Force -Path "PostSignedObjects\KEK\YourOEMName"
+
+# Copy your KEK update file(s) to the repository
+# Replace the paths with your actual file locations
+# Name format: KEKUpdate_YourOEMName_PK<first8charsOfThumbprint>.bin
+# Example: KEKUpdate_Dell_PK38A346B8.bin (using first 8 chars of thumbprint)
+# If you haven't extracted the thumbprint yet, use a temporary name and rename later
+Copy-Item "C:\path\to\your\kek-update\KEK.authvar.bin" -Destination "PostSignedObjects\KEK\YourOEMName\KEKUpdate_YourOEMName_PK<thumbprint>.bin"
+
+# Verify the file was copied
+Get-ChildItem "PostSignedObjects\KEK\YourOEMName\KEKUpdate_*.bin"
+```
+
+#### Step 7: Extract Certificate Information
+
+You need to extract information about your KEK update to add to the mapping file and to properly name your file:
+
+```powershell
+# Navigate to the repository root if not already there
+cd $HOME\github-repos\secureboot_objects
+
+# Install Python dependencies if you haven't already
+pip install -r pip-requirements.txt
+
+# Extract certificate information from your KEK update
+# If you haven't renamed your file yet, use the path where you originally placed it
+python .\scripts\examples\get_auth_var_signing_certificate.py .\PostSignedObjects\KEK\YourOEMName\KEKUpdate_YourOEMName_PKTEMP.bin
+
+# This will output information like:
+# Certificate Subject: CN=Your Company PK
+# Certificate Thumbprint: 38a346b84c0e230ca4f235e7355b872460770264
+# Certificate Serial Number: 1234567890
+# Valid From: 2023-01-01
+# Valid To: 2033-01-01
+```
+
+**Save this output** - you'll need it for the next steps.
+
+**Now rename your file to include the first 8 characters of the thumbprint (uppercase):**
+
+```powershell
+# Using the thumbprint from the output above (first 8 characters, uppercase)
+# Example: thumbprint is 38a346b84c0e230ca4f235e7355b872460770264
+# First 8 chars: 38a346b8 → uppercase: 38A346B8
+Rename-Item -Path "PostSignedObjects\KEK\YourOEMName\KEKUpdate_YourOEMName_PKTEMP.bin" -NewName "KEKUpdate_YourOEMName_PK38A346B8.bin"
+
+# Verify the renamed file
+Get-ChildItem "PostSignedObjects\KEK\YourOEMName\KEKUpdate_*.bin"
+```
+
+#### Step 8: Update the KEK Update Map File
+
+You need to add your KEK update information to the `kek_update_map.json` file:
+
+```powershell
+# Open the JSON file in your preferred editor
+# For Notepad:
+notepad .\PostSignedObjects\KEK\kek_update_map.json
+
+# For VS Code (if installed):
+code .\PostSignedObjects\KEK\kek_update_map.json
+```
+
+Add a new entry to the JSON file using this template. The key is the **full certificate thumbprint** (lowercase, from Step 7):
+
+```json
+{
+    "your_full_certificate_thumbprint_here_lowercase": {
+        "KEKUpdate": "YourOEMName\\KEKUpdate_YourOEMName_PK<FIRST8CHARS>.bin",
+        "Certificate": {
+            "serial_number": 1234567890,
+            "issued_to": "CN=Your Company Platform Key,O=Your Company Name,L=City,ST=State,C=Country",
+            "issued_by": "CN=Your Company Platform Key,O=Your Company Name,L=City,ST=State,C=Country"
+        }
+    }
+}
+```
+
+**Important JSON formatting rules:**
+
+- The key must be the **full** certificate thumbprint in **lowercase** (from Step 7 output)
+- The filename uses the **first 8 characters** of the thumbprint in **uppercase**: `KEKUpdate_YourOEMName_PK<FIRST8CHARS>.bin`
+- Use double backslashes (`\\`) in the file path
+- Add a comma after the previous entry if you're adding to the middle of the file
+- Ensure all quotes are straight quotes (`"`) not curly quotes (`"` or `"`)
+- The serial_number should be a number (no quotes)
+- Save the file when done
+
+**Example of a complete entry:**
+
+```json
+{
+    "8058e8cc51749652804bbd6f39aed713d119c64b": {
+        "KEKUpdate": "Microsoft\\KEKUpdate_Microsoft_PK1.bin",
+        "Certificate": {
+            "serial_number": 171049019130091589582073331848314912,
+            "issued_to": "CN=Microsoft Hyper-V Firmware PK,O=Microsoft Corporation,L=Redmond,ST=Washington,C=US",
+            "issued_by": "CN=Microsoft Corporation Third Party Marketplace PCA,O=Microsoft Corporation,L=Redmond,ST=Washington,C=US"
+        }
+    }
+}
+```
+
+**Note**: The thumbprint key (8058e8cc51749652804bbd6f39aed713d119c64b) is lowercase and full length, while the filename suffix (PK1) can use a numbering scheme or the first 8 characters of the thumbprint in uppercase (e.g., PK8058E8CC).
+
+#### Step 9: Stage Your Changes
+
+Tell git which files you want to include in your submission:
+
+```powershell
+# Add your entire OEM directory with all KEK update files
+git add PostSignedObjects\KEK\YourOEMName\
+
+# Add the updated JSON mapping file
+git add PostSignedObjects\KEK\kek_update_map.json
+
+# Check what files are staged (should show your files in green)
+git status
+```
+
+#### Step 10: Commit Your Changes
+
+Create a commit with a clear message describing your changes:
+
+```powershell
+# Commit with a descriptive message
+git commit -m "[Secure Boot KEK Update] YourOEMName PK-Signed KEK Update"
+
+# Verify the commit was created
+git log -1
+```
+
+#### Step 11: Push Your Branch to GitHub
+
+Upload your branch to your fork on GitHub:
+
+```powershell
+# Push your branch to YOUR fork (origin)
+git push origin kek-update/<oem>
+
+# If this is the first push, you may see a message about setting upstream.
+# The command may suggest running:
+# git push --set-upstream origin kek-update/<oem>
+# Run that command if prompted.
+```
+
+#### Step 12: Create a Pull Request on GitHub
+
+Now create the pull request through the GitHub website:
+
+1. **Open your web browser** and go to your fork: `https://github.com/YOUR-USERNAME/secureboot_objects`
+2. **You should see a yellow banner** at the top saying "Your recently pushed branches" with a green "Compare & pull request" button
+3. **Click "Compare & pull request"**
+4. **Fill out the pull request form**:
+   - **Title**: `[Secure Boot KEK Update] YourOEMName PK-Signed KEK Update`
+   - **Description**: Use the template below
+5. **Click "Create pull request"**
+
+### Pull Request Description Template
+
+Copy and paste this into your pull request description, filling in your information:
 
 ```markdown
 ## OEM Certificate Submission
@@ -292,7 +523,78 @@ Use the following template for your pull request description:
 
 ### Review Process
 
-Appropriate maintainers will review and will notify internal and external counterparts to ensure that the package is distributed across Windows and Linux.
+Appropriate maintainers will review your submission and will notify internal and external counterparts to ensure that the package is distributed across Windows and Linux.
+
+### What Happens After You Submit
+
+1. **Automated Checks**: GitHub may run automated checks on your pull request
+2. **Maintainer Review**: Microsoft maintainers will review your submission
+3. **Feedback**: You may receive comments or requests for changes
+4. **Approval**: Once approved, maintainers will merge your contribution
+5. **Distribution**: Your KEK update will be distributed through Windows and Linux update channels
+
+### Making Changes After Submission
+
+If maintainers request changes to your pull request:
+
+```powershell
+# Make sure you're on your branch
+git checkout kek-update/<oem>
+
+# Make the requested changes to your files
+
+# Stage the changes
+git add PostSignedObjects\KEK\YourOEMName\
+git add PostSignedObjects\KEK\kek_update_map.json
+
+# Commit the changes
+git commit -m "Address review feedback: [describe what you changed]"
+
+# Push the changes - they'll automatically update your pull request
+git push origin kek-update/<oem>
+```
+
+### Troubleshooting Common Git Issues
+
+**Problem**: `fatal: not a git repository`
+
+**Solution**: Make sure you're in the `secureboot_objects` directory:
+
+```powershell
+cd $HOME\github-repos\secureboot_objects
+```
+
+**Problem**: `error: failed to push some refs`
+
+**Solution**: Your fork may be out of date. Update it:
+
+```powershell
+git checkout main
+git pull upstream main
+git checkout kek-update/<oem>
+git rebase main
+git push origin kek-update/<oem> --force-with-lease
+```
+
+**Problem**: `merge conflict` when rebasing
+
+**Solution**: Contact the maintainers for assistance or start with a fresh branch:
+
+```powershell
+git checkout main
+git pull upstream main
+git checkout -b kek-update/<oem>-v2
+# Re-add your files and commit
+```
+
+**Problem**: Forgot to create a branch and worked on `main`
+
+**Solution**: Create a branch from your current changes:
+
+```powershell
+git checkout -b kek-update/<oem>
+git push origin kek-update/<oem>
+```
 
 ### Support and Contact
 
