@@ -204,7 +204,7 @@ Set-SecureBootUEFI -Name DBX -Time 2010-03-06T19:17:21Z -ContentFilePath dbx.bin
 
 ```powershell
 # Create signed authenticated variable
-python scripts/auth_var_tool.py sign dbx d719b2cb-3d3a-4596-a3bc-dad00e67656f "NV,BS,RT,AT" DefaultDb.bin kek.pfx --output-dir .
+python scripts/auth_var_tool.py sign dbx d719b2cb-3d3a-4596-a3bc-dad00e67656f "NV,BS,RT,AT,AP" DefaultDb.bin kek.pfx --output-dir .
 
 PS C:\> SplitDbxContent.ps1 .\DefaultDb.authvar.bin
 Successfully created output file .\signature.p7
@@ -218,7 +218,7 @@ PS C:\> Set-SecureBootUEFI -Name dbx -ContentFilePath .\content.bin -SignedFileP
 On your first machine create the contents and signable file:
 
 ```powershell
-PS C:> python scripts/auth_var_tool.py format DBX d719b2cb-3d3a-4596-a3bc-dad00e67656f "NV,BS,RT,AT" DefaultDb.bin 
+PS C:> python scripts/auth_var_tool.py format DBX d719b2cb-3d3a-4596-a3bc-dad00e67656f "NV,BS,RT,AT,AP" DefaultDb.bin 
 INFO:root:Formatting variable 'DBX' for external signing.
 INFO:root:Using current timestamp: 2025-07-11T21:51:56.192155+00:00
 INFO:root:Signable data for DBX with GUID: d719b2cb-3d3a-4596-a3bc-dad00e67656f
