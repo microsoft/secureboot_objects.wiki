@@ -1,40 +1,64 @@
 # Secure Boot Workflow: Setup Mode, Key Installation, and Management
 
-STATUS: DRAFT - This document may not cover every scenario. Open an issue for clarifications and questions
+> ❗DOCUMENT STATUS: DRAFT // IN PROGRESS
 
 > ⚠️ IMPORTANT
 
-**The information and opinions contained in this document are provided "as is" and without any 
-warranties or guarantees. This is considered an advanced guide that should only be followed by professionals capable of recovering their system such as an Original Equipment Manufacturer (OEM).**
+**The information and opinions contained in this document are provided "as is" and without any
+warranties or guarantees. This is considered an advanced guide that should only be followed by
+professionals capable of recovering their system such as an Original Equipment Manufacturer (OEM).**
 
 Risks are as follows:
- - Some implementations of Secure Boot are not well tested outside of what the manufacturer ships
-   - The hope with this guide is that firmware vendors may use these tools to test Secure Boot and stress test it to provide better quality firmware.
-   - Many (but not all) firmware provided by the largest OEMs allows for expert key management. Particulary those who sell to governments.
-- Firmware failures may be unrecoverable and may result in a unrecoverable machine. Please exercise caution when servicing Secure Boot.
-- For systems that use Bitlocker, servicing secure boot will alter PCR[7] measurements and will result in a bitlockered machine going through bitlocker recovery.
-  It is recommended that bitlocker be suspended during servicing.
-- For systems that use VSM, servicing secure boot may result in lost data due to changes in PCR[7] Measurements.
-- Certificates authorize certain software to run. Without those certificates you may be unable to boot.
-    - Windows CA: Authorizes Windows
-    - Third Party CA: Authorizes Linux and Third party Software (Such as your Graphics Card)
-        - **If you have a graphics card you likely need the third party CA**
 
-This guide provides step-by-step instructions for managing Secure Boot keys, entering Setup mode, and performing end-to-end Secure Boot configuration based on real-world implementations and [community discussions](https://github.com/microsoft/secureboot_objects/issues/233).
+- Some implementations of Secure Boot are not well tested outside of what the manufacturer ships
+  - The hope with this guide is that firmware vendors may use these tools to test Secure Boot and
+    stress test it to provide better quality firmware.
+  - Many (but not all) firmware provided by the largest OEMs allows for "expert key management".
+  - Inability to modify Secure Boot keys is a "Platform" decision made by an OEM.
+- Firmware failures due to interacting with the variable store may cause a platform to become
+  unrecoverable Please exercise caution when servicing Secure Boot.
+- For technologies that depend on a TPM such as disk encryption technology (e.g Bitlocker), or
+  credential storing technologies (e.g VSM), servicing secure boot will alter PCR[7] and may impact
+  those technologies.
+- Certificates authorize certain software to run. **Without those certificates you may be unable to boot.**
+  - Windows CA: Authorizes Windows
+  - Third Party CA: Authorizes Linux and Third party Software (Such as your Graphics Card)
+  - Option ROM CA (NEW): Authorizes 2023+ Option Roms.
+    - **If you have a graphics card you likely need the third party CA**
+  - For these reasons modifying these should only be done by an expert.
 
-> 📝 I'm not familiar with the Linux commands but everything discussed also applies to Linux.
+This guide is intended for firmware engineers or advance users and provide step-by-step instructions for managing
+Secure Boot keys, entering Setup mode, and performing end-to-end Secure Boot workflows that a platform will
+normally see in its lifetime.
 
-> It's recommended letting the OS service this. Windows does this natively however you may need to install [FWUPD](https://lvfs.readthedocs.io/en/latest/intro.html) if you are on Linux.
+This document will use "Test Certificates" for examples.
+
+Real platforms should **ONLY USE PRODUCTION KEYS STORED SECURELY**. That is an exercise left up to the reader.
+
+## System Context Notation
+
+This guide distinguishes between operations performed on different systems using the following notation:
+
+> 🔎 **On System: Device Under Test**
+
+Indicates instructions to be executed on the target device where Secure Boot is being configured or tested.
+
+> 🔎 **On System: Development Machine**
+
+Indicates instructions to be executed on the development workstation where certificates are generated and signed.
+
+While both sets of operations can be performed on a single system, this guide assumes a typical firmware development workflow where these systems are separate.
 
 ## Table of Contents
 
 1. [Understanding Secure Boot Key Hierarchy](#understanding-secure-boot-key-hierarchy)
-2. [Entering Setup Mode](#entering-setup-mode)
-3. [Key Installation Methods](#key-installation-methods)
-4. [Signing and Installing Custom Keys](#signing-and-installing-custom-keys)
-5. [DBX Updates and Management](#dbx-updates-and-management)
-6. [Troubleshooting Common Issues](#troubleshooting-common-issues)
-7. [Additional Resources](#additional-resources)
+2. [Getting Certificates](#getting-certificates)
+3. [Entering Setup Mode](#entering-setup-mode)
+4. [Key Installation Methods](#key-installation-methods)
+5. [Signing and Installing Custom Keys](#signing-and-installing-custom-keys)
+6. [DBX Updates and Management](#dbx-updates-and-management)
+7. [Troubleshooting Common Issues](#troubleshooting-common-issues)
+8. [Additional Resources](#additional-resources)
 
 ## Understanding Secure Boot Key Hierarchy
 
@@ -46,44 +70,51 @@ Secure Boot uses a hierarchical key structure:
 - **DBX (Forbidden Signature Database)**: Contains revoked/blocked signatures
 
 ```
-              ┌─────────────────────────┐                                                                                  
-              │                         │                                                                                  
-              │    Platform Key (PK)    │    Acts as the trust anchor and is a single X.509 certificate                    
-              │                         │                                                                                  
-              └────────────┬────────────┘                                                                                  
-                           │                                                                                               
-                           │                                                                                               
-              ┌────────────▼────────────┐                                                                                  
-              │                         ├──┐                                                                               
-              │ Key Exchange Key (KEK)  │  │                                                                               
-              │                         │  │ Multiple X.509 certificates that authorize changes to the signature databases 
-              └──┬──────────────────────┘  │                                                                               
-                 │                         │                                                                               
-                 └────────┬────────────────┘                                                                               
-                          │                                                                                                
-          ┌───────────────┴───────────────────┐                                                                            
-          │                                   │                                                                            
-          │                                   │                                                                            
-┌─────────▼──────────┐        ┌───────────────▼─────────────┐                                                              
-│                    │        │                             ├───┐                                                          
-│    Database (DB)   ├───┐    │   Forbidden Database (DBX)  │   │                                                          
-│                    │   │    │                             │   │                                                          
+              ┌─────────────────────────┐
+              │                         │
+              │    Platform Key (PK)    │    Acts as the trust anchor and is a single X.509 certificate
+              │                         │
+              └────────────┬────────────┘
+                           │
+                           │
+              ┌────────────▼────────────┐
+              │                         ├──┐
+              │ Key Exchange Key (KEK)  │  │
+              │                         │  │ Multiple X.509 certificates that authorize changes to the signature databases
+              └──┬──────────────────────┘  │
+                 │                         │
+                 └────────┬────────────────┘
+                          │
+          ┌───────────────┴───────────────────┐
+          │                                   │
+          │                                   │
+┌─────────▼──────────┐        ┌───────────────▼─────────────┐
+│                    │        │                             ├───┐
+│    Database (DB)   ├───┐    │   Forbidden Database (DBX)  │   │
+│                    │   │    │                             │   │
 └──┬─────────────────┘   │    └───┬─────────────────────────┘   │ Contains signatures of software that should not be truste
-   │    Certificates     │        │      Certificates           │                                                          
-   │                     │        │                             │                                                          
-   ├─────────────────────┤        ├─────────────────────────────┤                                                          
-   │                     │        │                             │                                                          
-   │    Hashes           │        │      Hashes                 │                                                          
-   │                     │        │                             │                                                          
-   └─────────────────────┘        └─────────────────────────────┘                                                          
-                                                                                                                           
-Contains Hashes or Certificates of trusted software                                                                        
+   │    Certificates     │        │      Certificates           │
+   │                     │        │                             │
+   ├─────────────────────┤        ├─────────────────────────────┤
+   │                     │        │                             │
+   │    Hashes           │        │      Hashes                 │
+   │                     │        │                             │
+   └─────────────────────┘        └─────────────────────────────┘
+
+Contains Hashes or Certificates of trusted software
 ```
 
 ## Entering Setup Mode
 
-Setup Mode allows you to enroll custom keys and modify the Secure Boot configuration. The methods to enter setup mode are generally custom to the OEM and not always well documented.
+> 🔎 On System: Device Under Test
+
+Setup Mode allows you to enroll custom keys and modify the Secure Boot configuration.
+The methods to enter __setup mode__ are generally custom to the OEM and not always well documented.
 Consult your OEM for more information on entering Setup Mode.
+
+This document will generalize how enter __setup mode__ however real steps may vary depending on your
+platform. Usually the requirement is that platforms secure boot variables are cleared, however some
+firmware has additional requirements.
 
 ### UEFI Firmware Setup
 
@@ -95,89 +126,256 @@ Consult your OEM for more information on entering Setup Mode.
 
 The system will now boot in setup mode with secure boot disabled.
 
+### Verify Setup Mode
+
+After entering Setup Mode, verify the system state in an administrative PowerShell session:
+
 ```powershell
 # Check current Secure Boot status
 Get-SecureBootPolicy
+
+# Verify the PK variable is undefined
+Get-SecureBootUEFI -Name PK
 ```
 
-## Key Installation Methods
+> ⚠️ **IMPORTANT**: If the PK variable is still defined after disabling Secure Boot, subsequent key installation steps
+will fail. The PK variable must be undefined (cleared) to perform a `SET` operation for initial key enrollment.
+If `Get-SecureBootUEFI -Name PK` returns data, return to UEFI firmware setup and ensure the Platform Key is completely
+cleared, not just Secure Boot disabled.
 
-### Using Pre-built Keys from This Repository
+> ⚠️ **UEFI SPECIFICATION COMPLIANCE**: Per UEFI Specification 2.10 Section 32 (Secure Boot and Driver Signing), when
+entering Setup Mode the Platform Key variable must be cleared (undefined). If your firmware still reports a defined PK
+variable after entering Setup Mode, **the firmware is in violation of the UEFI specification**. This non-compliant
+behavior prevents proper initial key enrollment and may indicate other Secure Boot implementation issues.
 
-The simplest approach is to use the pre-built keys from the [secureboot_objects repository](https://github.com/microsoft/secureboot_objects/releases). Specifically for Setup mode the easiest method is to use the release
-**does not** end in "-signed" (those are used in servicing).
 
-Unfortunately at this time this repo does not provide a self-signed PK. Which means for systems that enforce a requirement for the PK to be self signed the reader will be required to create one for themselves in a safe manner. This will be discussed in [Creating Authenticated Variables For Custom Keys](#creating-authenticated-variables-for-custom-keys), 
+## Getting Certificates
 
-Select a release that matches your architecture for my system that's https://github.com/microsoft/secureboot_objects/releases/download/v1.5.1/edk2-x64-secureboot-binaries.zip.
+> 🔎 On System: Development Machine
 
-Now you must select a configuration that works for you.
+As mentioned multiple times, real platforms should use production keys. This section will show
+how to get test keys and examples below will use them. Please substitute the instructions with
+real keys for production use.
+
+> ⚠️ **WARNING**: The test certificates generated in this section are **NOT SECURE** and should
+ **NEVER** be used in production systems. Production systems must use certificates generated and
+  stored in Hardware Security Modules (HSMs) or other secure key management systems.
+
+### Generating Test Certificates
+
+The powershell script [CreateTestCerts.ps1](https://github.com/microsoft/secureboot_objects/blob/main/scripts/windows/CreateTestCerts.ps1)
+can be used to generate a complete set of test keys for Secure Boot development and testing.
+
+#### Prerequisites
+
+- Windows PowerShell (Administrator privileges required)
+- Access to the secureboot_objects repository
+
+#### Step 1: Create Test Certificates
+
+Run the script to generate a complete set of test certificates. The script uses the `$Env:TestSecureBootDefaults`
+environment variable to determine where to place the generated certificates. If not set, it defaults to
+`SecureBootDefaults` in the current directory.
+
+```powershell
+# Navigate to the repository root
+cd C:\git\microsoft\secureboot_objects
+
+mkdir test-certs
+
+PS C:\git\Microsoft\secureboot_objects> $Env:TestSecureBootDefaults = "C:\git\microsoft\secureboot_objects\test-certs"
+PS C:\git\Microsoft\secureboot_objects> .\scripts\windows\CreateTestCerts.ps1 -Action create
+WARNING: ================================================================================
+WARNING: This script is for validation and testing purposes only.
+DO NOT use the generated certificates or keys in production environments.
+Keys are stored in software and are not protected by a Hardware Security Module (HSM).
+For production, always use an HSM or other secure key storage solution.
+================================================================================
+
 ```
-    Directory: C:\Users\User\Downloads\edk2-x64-secureboot-binaries
 
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
-d----           7/11/2025  1:20 PM                LegacyFirmwareDefaults
-d----           7/11/2025  1:20 PM                MicrosoftAndOptionRoms
-d----           7/11/2025  1:20 PM                MicrosoftAndThirdParty
-d----           7/11/2025  1:20 PM                MicrosoftOnly
--a---           7/11/2025  1:20 PM              6 version
+Next the script will ask for a password. Again since these are test keys
+its important you do not commit them, do not save them, do not share them.
+When you're done use `-Action delete`. These are for _local testing only_.
+The script will use the same password for all the files, you should not do
+this in production.
+
+```powershell
+Enter a password to protect the certificate private keys:
 ```
-For systems such as laptops that only need to boot Windows, the **MicrosoftOnly** configuration may be sufficient.  
-> 📝 This configuration uses the 2023 Windows Production CA and will not allow booting from media signed with the 2011 Windows CA. You must use 2023 or newer Windows boot media.  
 
-> 📝The **LegacyFirmwareDefaults** option trusts both 2011 and 2023 CAs but is considered less secure.
+Note: The exported files will have the following extensions and this is what they mean:
 
-#### Windows Installation Script
+- **.crt** = public certificate only (Used in UEFI firmware for PK, KEK, DB)
+- **.p7b** = certificate chain, no private keys (Generally not used in UEFI)
+- **.pfx** = certificate(s) + private key(s), password protected
+    (Used by the authority to sign PE Images, and Secure Boot Variable updates)
+
+Ultimately you will end up with the following files:
+
+- **PK/TestPK.crt**
+- **KEK/TestKEK.crt**
+- **DB/TestDB.crt**
+- **SigningCerts/TestPK.p7b**
+- **SigningCerts/TestPK.pfx**
+- **SigningCerts/TestKEK.p7b**
+- **SigningCerts/TestKEK.pfx**
+- **SigningCerts/TestDB.p7b**
+- **SigningCerts/TestDB.pfx**
+
+
+#### Step 2: Verify Generated Certificates
+
+You can verify the generated certificates like so:
+
+```powershell
+# View certificate details
+Get-PfxCertificate -FilePath .\test-certs\PK\TestPK.crt
+# Thumbprint                                Subject              EnhancedKeyUsageList
+# ----------                                -------              --------------------
+# F7A7FB1BDCE5881DE21B25047715F5BCB7306577  CN="TestPK OU=TESTI…
+
+# View only the CN (Common Name)
+$(Get-PfxCertificate -FilePath .\test-certs\PK\TestPK.crt).subject
+# CN="TestPK OU=TESTING ONLY - DO NOT USE FOR PRODUCTION"
+```
+
+#### Next Steps
+
+Some platforms allow you to directly install your keys through "Expert Key Management" in the
+UEFI front page (sometimes referred to as a BIOS menu). This guide will not use those feature.
+
+Now that the certificates are created, this guide will move on to installation.
+
+## Secure Boot Setup
+
+> 🔎 **On System: Development Machine**
+
+### Selecting a Configuration Template
+
+For this guide, we will base the test configuration off of **most compatible** configuration template to ensure
+the broadest compatibility with various boot media and operating systems. This allows for easier testing and
+validation of your Secure Boot implementation. However, **production platforms must conform to Microsoft's official requirements**:
+
+> 📝 **Production Requirement**: Production Windows devices must follow the
+[Windows Secure Boot Key Creation and Management Guidance](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/windows-secure-boot-key-creation-and-management-guidance?view=windows-11#16-uefi-secure-boot-configuration-requirements-for-windows-11-version-25h2-devices),
+specifically Section 1.6 which details the UEFI Secure Boot configuration requirements for Windows 11 version 25H2 devices.
+
+> Platforms are encouraged to provide multiple `templates` to the end user with descriptive explanations
+about what they enable and select a "secure-by-design" default that the end user may change.
+
+### Setting up the Testing Configuration toml
+
+Start by copying the `Most Compatible` configuration so we can begin modifying it for testing.
+
+```powershell
+PS C:\git\microsoft\secureboot_objects> cp .\Templates\MostCompatible.toml .\Templates\TestConfiguration.toml
+```
+
+Now in `TestConfiguration.toml` replace the platform key with the `TestPk.crt` that was created before.
+Start by getting the SHA1 of `Get-FileHash -Algorithm [SHA1 <file>`
+
+```powershell
+PS C:\git\microsoft\secureboot_objects> Get-FileHash -Algorithm SHA1 .\test-certs\PK\TestPK.crt
+
+Algorithm       Hash                                                                   Path
+---------       ----                                                                   ----
+SHA1            F7A7FB1BDCE5881DE21B25047715F5BCB7306577                               C:\git\microsoft\secureboot_objects\test-certs\PK\TestPK.crt
+```
+
+Next [generate a random guid](https://guidgenerator.com/). This signature_owner should be unique to your certificates.
+Microsoft certificates should use __"77fa9abd-0359-4d32-bd60-28f4e78f784b"__ however production CAs should use a
+unique guid that is specific to the OEM.
+
+The random guid that will be used for the rest of this document will be __"cf108b79-7848-431c-8118-f5e3631bb527"__.
+
+Now edit the `TestConfiguration.toml` so that it uses the platform key certificate and signature owner you generated.
+
+```diff
+[PK]
+help = "Contains the Microsoft PK to enable signature database updates and binary execution."
+
+[[PK.files]]
+- path = "PreSignedObjects/PK/Certificate/WindowsOEMDevicesPK.der"
++ test-certs/PK/TestPK.crt
+- sha1 = 0x3D8660C0CB2D57B189C3D7995572A552F75E48B5
++ sha1 = 0xF7A7FB1BDCE5881DE21B25047715F5BCB7306577
+- signature_owner = "77fa9abd-0359-4d32-bd60-28f4e78f784b"
++ signature_owner = "cf108b79-7848-431c-8118-f5e3631bb527"
+description = "Platform Key (owner) who may authorize changes to the KEK Variable"
+```
+
+You may do additional configuration to your platform configuration files as we will do in later steps.
+
+### Generate the EFI_SIGNATURE_LIST
+
+Now generate the EFI_SIGNATURE_LISTs that will be used in later steps.
+
+```powershell
+PS C:\git\microsoft\secureboot_objects> python .\scripts\secure_boot_default_keys.py --keystore .\Templates\TestConfiguration.toml
+```
+
+Now this will generate a lot of output but the key lines we care about:
+```log
+INFO: Building default keys for secure boot.
+INFO: Converting test-certs\PK\TestPK.crt to signature list.
+INFO: Appended test-certs\PK\TestPK.crt to signature database for variable PK.
+...
+INFO: Default keys created successfully. See C:\git\microsoft\secureboot_objects\Artifacts for details.
+```
+
+Now find the output for the architecture you care about. This guide will use x64 - substitute the architecture
+with your **Device Under Test** architecture where necessary.
+
+```log
+Artifacts\X64\TestConfiguration\Firmware
+```
+
+Now the Device Under Test is ready for setup. Copy over these files.
+
+> 📝There are two folders produced:
+>
+> - Firmware
+>   - used by Firmware or Powershell
+> - Imaging
+>   - Used if you call the C API `SetFirmwareEnvironmentVariable(..)` under certain circumstances)
+>
+> Read the readme for each for more information.
+
+## Windows Installation
+
+> 🔎 **On System: Device Under Test**
+
+If your firmware supports it, `Set-SecureBootUEFI` supports appending an "empty signature list"
+that allows the firmware it. This is currently limited to firmware based on [Project MU](https://microsoft.github.io/mu/).
 
 ```powershell
 # Download and run the installation script
-PS C:\> .\scripts\windows\InstallSecureBootKeys.ps1 Templates\MicrosoftOnly\Firmware
+PS C:\> .\scripts\windows\InstallSecureBootKeys.ps1 Templates\TestConfiguration\Firmware
 
-# Or if you are using a self signed PK
-PS C:\> .\scripts\windows\InstallSecureBootKeys.ps1 Templates\MicrosoftOnly\Firmware <path\to\signature.bin.p7>
+# Or if you are using / need a self signed PK
+# PS C:\> .\scripts\windows\InstallSecureBootKeys.ps1 Templates\TestConfiguration\Firmware <path\to\signature.bin.p7>
+
 ```
-Look at the the files that end in `*.json` to understand what will be installed. Example: `DefaultDb.json`. They should match the template they were built from.
 
-You can verify these with tools like powershell tools [Uefiv2](https://www.powershellgallery.com/packages/UEFIv2/2.3)
+If your system requires a signed PK in order to be set See [Self Signed PK Generation](#todo-placeholder)
+
+
+You can verify the script worked with tools like powershell tools [Uefiv2](https://www.powershellgallery.com/packages/UEFIv2/2.3)
 
 The initial time only matters for `SET` payloads. For `APPEND` the time is ignored.
 
-#### Manually Updating Secure Boot (DBX) (Windows)
+The script uses the date `2015-08-28T00:00:00Z`. There is nothing particularly special about this date but is
+important to keep track of for `SET` Payloads. For workflows where `APPEND` is used, the time validated for
+signature validation but is ignored when actually set allowing multiple secure boot servicers to potentially
+service the firmware.
 
-You can manually update the contents for your system using the official payloads like so:
+-----
 
-```powershell
-PS C:\> SplitDbxContent.ps1 .\DBXUpdate.bin
-Successfully created output file .\signature.p7
-Successfully created output file .\content.bin
+## 🚧 REWRITE UNDERWAY
 
-PS C:\> Set-SecureBootUEFI -Name dbx -ContentFilePath .\content.bin -SignedFilePath .\signature.p7 -Time 2010-03-06T19:17:21Z -AppendWrite
-```
-> 📝 `Set-SecureBootUEFI`is BitLocker aware and will perform the appropriate BitLocker resealing to avoid a machine going into BitLocker recovery. For manual servicing this is the preferred method.
 
-> ⚠️ This is writing to your machines flash space, if it overfills its possible the machine is unrecoverable. OEMs should test to understand how much flash space they have reserved and ensure that a machine can recover such a situation.
-
-## Custom Key Management
-
-### Prerequisites
-
-- Windows SDK with SignTool (Or you can use the python tool)
-- HSM or some secure storage for valid code signing certificates
-- Administrative privileges
-
-### Creating Authenticated Variables for Custom Keys
-
-Create a new TOML file that uses your certificates. For testing you can use [CreateTestCerts.ps1](https://github.com/microsoft/secureboot_objects/blob/main/scripts/windows/CreateTestCerts.ps1) 
-but **DO NOT USE THESE IN PRODUCTION**. 
-
-Follow the instructions in [Key Installation Methods](#key-installation-methods) to get them installed.
-
-When using your own certificates, you gain the ability to sign custom boot media and control what is trusted by Secure Boot. However, this also means you are solely responsible for managing and revoking those certificates if they become compromised or are no longer needed. Proper key lifecycle management—including timely revocation and updates—is essential to maintain system security.
-
-### Servicing Secure Boot
-
-📝 That all of these instructions can be used for each layer in the SecureBoot Hierarchy. Just note that PK updates must be self signed, KEK updates must be PK signed, and DB / DBX must be KEK signed.
+### Exanmple Servicing Secure Boot
 
 #### Method 1: Using PowerShell
 
@@ -205,6 +403,7 @@ Set-SecureBootUEFI -Name DBX -Time 2010-03-06T19:17:21Z -ContentFilePath dbx.bin
 ```powershell
 # Create signed authenticated variable
 python scripts/auth_var_tool.py sign dbx d719b2cb-3d3a-4596-a3bc-dad00e67656f "NV,BS,RT,AT,AP" DefaultDb.bin kek.pfx --output-dir .
+python scripts/auth_var_tool.py sign dbx d719b2cb-3d3a-4596-a3bc-dad00e67656f "NV,BS,RT,AT,AP" DefaultDb.bin kek.pfx --output-dir .
 
 PS C:\> SplitDbxContent.ps1 .\DefaultDb.authvar.bin
 Successfully created output file .\signature.p7
@@ -218,7 +417,7 @@ PS C:\> Set-SecureBootUEFI -Name dbx -ContentFilePath .\content.bin -SignedFileP
 On your first machine create the contents and signable file:
 
 ```powershell
-PS C:> python scripts/auth_var_tool.py format DBX d719b2cb-3d3a-4596-a3bc-dad00e67656f "NV,BS,RT,AT,AP" DefaultDb.bin 
+PS C:> python scripts/auth_var_tool.py format DBX d719b2cb-3d3a-4596-a3bc-dad00e67656f "NV,BS,RT,AT,AP" DefaultDb.bin
 INFO:root:Formatting variable 'DBX' for external signing.
 INFO:root:Using current timestamp: 2025-07-11T21:51:56.192155+00:00
 INFO:root:Signable data for DBX with GUID: d719b2cb-3d3a-4596-a3bc-dad00e67656f
@@ -231,7 +430,7 @@ On your secure certificate storage machine:
 
 ```powershell
 # Secure Method
-& 'signtool.exe' sign /fd sha256 /p7 .\ /p7co 1.2.840.113549.1.7.1 /p7ce DetachedSignedData /a /f .\DBX.signable.bin <sha1 of cert in store>   
+& 'signtool.exe' sign /fd sha256 /p7 .\ /p7co 1.2.840.113549.1.7.1 /p7ce DetachedSignedData /a /f .\DBX.signable.bin <sha1 of cert in store>
 Successfully signed: .\DBX.signable.bin
 
 # Less Secure
@@ -239,8 +438,8 @@ Successfully signed: .\DBX.signable.bin
 Done Adding Additional Store
 Successfully signed: .\DBX.signable.bin
 ```
-Congrats you now have a signature called .\DBX.signable.bin.p7
 
+Congrats you now have a signature called .\DBX.signable.bin.p7
 
 Now back on machine you're servicing:
 
@@ -251,7 +450,7 @@ PS C:\> Set-SecureBootUEFI -Name dbx -ContentFilePath DefaultDb.bin -SignedFileP
 Alternatively, this powershell command is actually doing a little bit of magic. Where it's rebuilding the authenticated variable. If you're going through a C API like SetFirmwareVariableExW in Windows or in firmware you can use the below command to build the authenticated variable:
 
 ```powershell
- PS C:\> python .\auth_var_tool.py sign --receipt-file .\DBX.receipt.json --signature-file .\DBX.signable.bin.p7 
+ PS C:\> python .\auth_var_tool.py sign --receipt-file .\DBX.receipt.json --signature-file .\DBX.signable.bin.p7
 ```
 
 > ⚠️ The C API is not Bit Locker aware and will cause Bit Locker recovery to trigger
@@ -275,6 +474,24 @@ To remove an existing signature from an EFI binary:
 ```
 
 This can be useful if you need to re-sign the binary or distribute it unsigned.
+
+
+#### Manually Updating Secure Boot (DBX) (Windows)
+
+You can manually update the contents for your system using the official payloads like so:
+
+```powershell
+PS C:\> SplitDbxContent.ps1 .\DBXUpdate.bin
+Successfully created output file .\signature.p7
+Successfully created output file .\content.bin
+
+PS C:\> Set-SecureBootUEFI -Name dbx -ContentFilePath .\content.bin -SignedFilePath .\signature.p7 -Time 2010-03-06T19:17:21Z -AppendWrite
+```
+
+> 📝 `Set-SecureBootUEFI`is BitLocker aware and will perform the appropriate BitLocker resealing to avoid a machine going into BitLocker recovery. For manual servicing this is the preferred method.
+
+> ⚠️ This is writing to your machines flash space, if it overfills its possible the machine is unrecoverable. OEMs should test to understand how much flash space they have reserved and ensure that a machine can recover such a situation.
+
 
 ## Additional Resources
 
@@ -310,6 +527,7 @@ Where:
 ```
 
 The signature is calculated over the concatenation of:
+
 - Variable name (UTF-16LE encoded)
 - Variable GUID (little-endian bytes)
 - Variable attributes
