@@ -351,9 +351,10 @@ Copy-Item "C:\path\to\your\kek-update\KEK.authvar.bin" -Destination "PostSignedO
 Get-ChildItem "PostSignedObjects\KEK\YourOEMName\KEKUpdate_*.bin"
 ```
 
-#### Step 7: Extract Certificate Information
+#### Step 7: update the KEK MAP with your Certificate Information
 
-You need to extract information about your KEK update to add to the mapping file and to properly name your file:
+The following script will search for and find all KEK update bin files.
+Once ran the only diff should be the added KEKUpdate files.
 
 ```powershell
 # Navigate to the repository root if not already there
@@ -362,86 +363,12 @@ cd $HOME\github-repos\secureboot_objects
 # Install Python dependencies if you haven't already
 pip install -r pip-requirements.txt
 
-# Extract certificate information from your KEK update
-# If you haven't renamed your file yet, use the path where you originally placed it
-python .\scripts\examples\get_auth_var_signing_certificate.py .\PostSignedObjects\KEK\YourOEMName\KEKUpdate_YourOEMName_PKTEMP.bin
-
-# This will output information like:
-# Certificate Subject: CN=Your Company PK
-# Certificate Thumbprint: 38a346b84c0e230ca4f235e7355b872460770264
-# Certificate Serial Number: 1234567890
-# Valid From: 2023-01-01
-# Valid To: 2033-01-01
+# update the
+python .\scripts\get_auth_var_signing_certificate.py --directory .\PostSignedObjects\KEK --output .\PostSignedObjects\KEK\kek_update_map.json
+# ...
+# 2025-12-11 11:07:53,814 - INFO - JSON mapping saved to '.\PostSignedObjects\KEK\kek_update_map.json'
+# 2025-12-11 11:07:53,814 - INFO - Successfully processed 467 files
 ```
-
-**Save this output** - you'll need it for the next steps.
-
-**Now rename your file to include the first 8 characters of the thumbprint (uppercase):**
-
-```powershell
-# Using the thumbprint from the output above (first 8 characters, uppercase)
-# Example: thumbprint is 38a346b84c0e230ca4f235e7355b872460770264
-# First 8 chars: 38a346b8 → uppercase: 38A346B8
-Rename-Item -Path "PostSignedObjects\KEK\YourOEMName\KEKUpdate_YourOEMName_PKTEMP.bin" -NewName "KEKUpdate_YourOEMName_PK38A346B8.bin"
-
-# Verify the renamed file
-Get-ChildItem "PostSignedObjects\KEK\YourOEMName\KEKUpdate_*.bin"
-```
-
-#### Step 8: Update the KEK Update Map File
-
-You need to add your KEK update information to the `kek_update_map.json` file:
-
-```powershell
-# Open the JSON file in your preferred editor
-# For Notepad:
-notepad .\PostSignedObjects\KEK\kek_update_map.json
-
-# For VS Code (if installed):
-code .\PostSignedObjects\KEK\kek_update_map.json
-```
-
-Add a new entry to the JSON file using this template. The key is the **full certificate thumbprint** (lowercase, from Step 7):
-
-```json
-{
-    "your_full_certificate_thumbprint_here_lowercase": {
-        "KEKUpdate": "YourOEMName\\KEKUpdate_YourOEMName_PK<FIRST8CHARS>.bin",
-        "Certificate": {
-            "serial_number": 1234567890,
-            "issued_to": "CN=Your Company Platform Key,O=Your Company Name,L=City,ST=State,C=Country",
-            "issued_by": "CN=Your Company Platform Key,O=Your Company Name,L=City,ST=State,C=Country"
-        }
-    }
-}
-```
-
-**Important JSON formatting rules:**
-
-- The key must be the **full** certificate thumbprint in **lowercase** (from Step 7 output)
-- The filename uses the **first 8 characters** of the thumbprint in **uppercase**: `KEKUpdate_YourOEMName_PK<FIRST8CHARS>.bin`
-- Use double backslashes (`\\`) in the file path
-- Add a comma after the previous entry if you're adding to the middle of the file
-- Ensure all quotes are straight quotes (`"`) not curly quotes (`"` or `"`)
-- The serial_number should be a number (no quotes)
-- Save the file when done
-
-**Example of a complete entry:**
-
-```json
-{
-    "8058e8cc51749652804bbd6f39aed713d119c64b": {
-        "KEKUpdate": "Microsoft\\KEKUpdate_Microsoft_PK1.bin",
-        "Certificate": {
-            "serial_number": 171049019130091589582073331848314912,
-            "issued_to": "CN=Microsoft Hyper-V Firmware PK,O=Microsoft Corporation,L=Redmond,ST=Washington,C=US",
-            "issued_by": "CN=Microsoft Corporation Third Party Marketplace PCA,O=Microsoft Corporation,L=Redmond,ST=Washington,C=US"
-        }
-    }
-}
-```
-
-**Note**: The thumbprint key (8058e8cc51749652804bbd6f39aed713d119c64b) is lowercase and full length, while the filename suffix (PK1) can use a numbering scheme or the first 8 characters of the thumbprint in uppercase (e.g., PK8058E8CC).
 
 #### Step 9: Stage Your Changes
 
